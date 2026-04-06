@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NA - Student AI Guide</title>
+    <style>
+        :root { --primary: #6c5ce7; --bg: #f4f7f6; --text: #2d3436; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        
+        .na-container { background: white; width: 90%; max-width: 450px; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .header { text-align: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+        .header h1 { color: var(--primary); margin: 0; font-size: 24px; }
+        
+        .chat-box { height: 250px; overflow-y: auto; background: #fafafa; border-radius: 10px; padding: 10px; margin-bottom: 15px; border: 1px solid #eee; }
+        .msg { margin-bottom: 10px; padding: 10px; border-radius: 10px; font-size: 14px; line-height: 1.4; }
+        .user-msg { background: var(--primary); color: white; margin-left: 20%; text-align: right; }
+        .na-msg { background: #eef2f3; color: var(--text); margin-right: 20%; border-left: 4px solid var(--primary); }
+
+        .input-group { display: flex; gap: 8px; }
+        input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 10px; outline: none; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; font-weight: bold; }
+
+        .reminder-box { margin-top: 20px; padding: 15px; background: #fff9db; border-radius: 10px; border: 1px solid #ffe066; }
+        .reminder-box h4 { margin: 0 0 10px 0; font-size: 14px; color: #856404; }
+    </style>
+</head>
+<body>
+
+<div class="na-container">
+    <div class="header">
+        <h1>NA AI Assistant</h1>
+        <small id="api-status">সার্ভারের সাথে কানেক্ট হচ্ছে...</small>
+    </div>
+
+    <div id="chatBox" class="chat-box">
+        </div>
+
+    <div class="input-group">
+        <input type="text" id="userInput" placeholder="যেকোনো ভাষায় প্রশ্ন করুন...">
+        <button onclick="askNA()">পাঠান</button>
+    </div>
+
+    <div class="reminder-box">
+        <h4>⏰ স্টুডেন্ট রুটিন রিমাইন্ডার</h4>
+        <div style="display: flex; gap: 5px;">
+            <input type="time" id="remTime">
+            <input type="text" id="remTask" placeholder="পড়াশোনা/কাজ..." style="flex: 2;">
+            <button onclick="setReminder()" style="background: #27ae60; padding: 8px;">সেট</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // আপনার আগের কোড থেকে সংগৃহীত API লিঙ্কসমূহ
+    const PROFILE_API = "https://your-api-link.onrender.com/api/v1/profile";
+    const CHAT_API = "https://your-api-link.onrender.com/api/v1/chat";
+
+    const chatBox = document.getElementById('chatBox');
+
+    // ১. আপনার আগের API থেকে ডেটা লোড করা
+    async function initNA() {
+        try {
+            const response = await fetch(PROFILE_API);
+            const data = await response.json();
+            
+            document.getElementById('api-status').innerText = `স্ট্যাটাস: ${data.api_status} | v${data.version}`;
+            
+            addMessage("NA", `আসসালামু আলাইকুম! আমি **NA**। আমি ${data.location}-ভিত্তিক একটি AI। আমি ${data.skills.join(', ')} বিষয়ে আপনাকে সাহায্য করতে পারি। আজ আপনার রুটিন কী?`);
+        } catch (error) {
+            document.getElementById('api-status').innerText = "অফলাইন মোড";
+            addMessage("NA", "সার্ভারের সাথে সমস্যা হচ্ছে, তবে আমি আপনাকে সাধারণ রিমাইন্ডারে সাহায্য করতে পারি।");
+        }
+    }
+
+    // ২. চ্যাট ফাংশন (জেমিনি কানেকশন)
+    async function askNA() {
+        const input = document.getElementById('userInput');
+        const text = input.value.trim();
+        if(!text) return;
+
+        addMessage("You", text);
+        input.value = "";
+
+        try {
+            const response = await fetch(CHAT_API, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, bot: "NA" })
+            });
+            const data = await response.json();
+            addMessage("NA", data.reply);
+        } catch (e) {
+            addMessage("NA", "দুঃখিত, বর্তমানে জেমিনি সার্ভারে সমস্যা হচ্ছে। পরে চেষ্টা করুন।");
+        }
+    }
+
+    // ৩. নোটিফিকেশন ও রিমাইন্ডার (হালকা এক্সেস)
+    function setReminder() {
+        const time = document.getElementById('remTime').value;
+        const task = document.getElementById('remTask').value;
+
+        if(!time || !task) return alert("সব তথ্য দিন!");
+
+        if (Notification.permission === "granted") {
+            alert(`রিমাইন্ডার সেট: ${time} টায় ${task}`);
+            
+            // সময় গণনা করে নোটিফিকেশন ফায়ার করা
+            const [hrs, mins] = time.split(':');
+            const now = new Date();
+            const target = new Date();
+            target.setHours(hrs, mins, 0);
+
+            let delay = target - now;
+            if(delay < 0) delay += 86400000; 
+
+            setTimeout(() => {
+                new Notification("NA - পড়ার সময় হয়েছে!", { body: `কাজ: ${task}`, icon: "https://cdn-icons-png.flaticon.com/512/582/582761.png" });
+            }, delay);
+        } else {
+            Notification.requestPermission();
+        }
+    }
+
+    function addMessage(sender, text) {
+        const div = document.createElement('div');
+        div.className = `msg ${sender === 'You' ? 'user-msg' : 'na-msg'}`;
+        div.innerHTML = `<strong>${sender}:</strong> ${text}`;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    window.onload = () => {
+        initNA();
+        if(Notification.permission !== "denied") Notification.requestPermission();
+    };
+</script>
+
+</body>
+          </html><!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NA - Student AI Guide</title>
+    <style>
+        :root { --primary: #6c5ce7; --bg: #f4f7f6; --text: #2d3436; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        
+        .na-container { background: white; width: 90%; max-width: 450px; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .header { text-align: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+        .header h1 { color: var(--primary); margin: 0; font-size: 24px; }
+        
+        .chat-box { height: 250px; overflow-y: auto; background: #fafafa; border-radius: 10px; padding: 10px; margin-bottom: 15px; border: 1px solid #eee; }
+        .msg { margin-bottom: 10px; padding: 10px; border-radius: 10px; font-size: 14px; line-height: 1.4; }
+        .user-msg { background: var(--primary); color: white; margin-left: 20%; text-align: right; }
+        .na-msg { background: #eef2f3; color: var(--text); margin-right: 20%; border-left: 4px solid var(--primary); }
+
+        .input-group { display: flex; gap: 8px; }
+        input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 10px; outline: none; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; font-weight: bold; }
+
+        .reminder-box { margin-top: 20px; padding: 15px; background: #fff9db; border-radius: 10px; border: 1px solid #ffe066; }
+        .reminder-box h4 { margin: 0 0 10px 0; font-size: 14px; color: #856404; }
+    </style>
+</head>
+<body>
+
+<div class="na-container">
+    <div class="header">
+        <h1>NA AI Assistant</h1>
+        <small id="api-status">সার্ভারের সাথে কানেক্ট হচ্ছে...</small>
+    </div>
+
+    <div id="chatBox" class="chat-box">
+        </div>
+
+    <div class="input-group">
+        <input type="text" id="userInput" placeholder="যেকোনো ভাষায় প্রশ্ন করুন...">
+        <button onclick="askNA()">পাঠান</button>
+    </div>
+
+    <div class="reminder-box">
+        <h4>⏰ স্টুডেন্ট রুটিন রিমাইন্ডার</h4>
+        <div style="display: flex; gap: 5px;">
+            <input type="time" id="remTime">
+            <input type="text" id="remTask" placeholder="পড়াশোনা/কাজ..." style="flex: 2;">
+            <button onclick="setReminder()" style="background: #27ae60; padding: 8px;">সেট</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // আপনার আগের কোড থেকে সংগৃহীত API লিঙ্কসমূহ
+    const PROFILE_API = "https://your-api-link.onrender.com/api/v1/profile";
+    const CHAT_API = "https://your-api-link.onrender.com/api/v1/chat";
+
+    const chatBox = document.getElementById('chatBox');
+
+    // ১. আপনার আগের API থেকে ডেটা লোড করা
+    async function initNA() {
+        try {
+            const response = await fetch(PROFILE_API);
+            const data = await response.json();
+            
+            document.getElementById('api-status').innerText = `স্ট্যাটাস: ${data.api_status} | v${data.version}`;
+            
+            addMessage("NA", `আসসালামু আলাইকুম! আমি **NA**। আমি ${data.location}-ভিত্তিক একটি AI। আমি ${data.skills.join(', ')} বিষয়ে আপনাকে সাহায্য করতে পারি। আজ আপনার রুটিন কী?`);
+        } catch (error) {
+            document.getElementById('api-status').innerText = "অফলাইন মোড";
+            addMessage("NA", "সার্ভারের সাথে সমস্যা হচ্ছে, তবে আমি আপনাকে সাধারণ রিমাইন্ডারে সাহায্য করতে পারি।");
+        }
+    }
+
+    // ২. চ্যাট ফাংশন (জেমিনি কানেকশন)
+    async function askNA() {
+        const input = document.getElementById('userInput');
+        const text = input.value.trim();
+        if(!text) return;
+
+        addMessage("You", text);
+        input.value = "";
+
+        try {
+            const response = await fetch(CHAT_API, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, bot: "NA" })
+            });
+            const data = await response.json();
+            addMessage("NA", data.reply);
+        } catch (e) {
+            addMessage("NA", "দুঃখিত, বর্তমানে জেমিনি সার্ভারে সমস্যা হচ্ছে। পরে চেষ্টা করুন।");
+        }
+    }
+
+    // ৩. নোটিফিকেশন ও রিমাইন্ডার (হালকা এক্সেস)
+    function setReminder() {
+        const time = document.getElementById('remTime').value;
+        const task = document.getElementById('remTask').value;
+
+        if(!time || !task) return alert("সব তথ্য দিন!");
+
+        if (Notification.permission === "granted") {
+            alert(`রিমাইন্ডার সেট: ${time} টায় ${task}`);
+            
+            // সময় গণনা করে নোটিফিকেশন ফায়ার করা
+            const [hrs, mins] = time.split(':');
+            const now = new Date();
+            const target = new Date();
+            target.setHours(hrs, mins, 0);
+
+            let delay = target - now;
+            if(delay < 0) delay += 86400000; 
+
+            setTimeout(() => {
+                new Notification("NA - পড়ার সময় হয়েছে!", { body: `কাজ: ${task}`, icon: "https://cdn-icons-png.flaticon.com/512/582/582761.png" });
+            }, delay);
+        } else {
+            Notification.requestPermission();
+        }
+    }
+
+    function addMessage(sender, text) {
+        const div = document.createElement('div');
+        div.className = `msg ${sender === 'You' ? 'user-msg' : 'na-msg'}`;
+        div.innerHTML = `<strong>${sender}:</strong> ${text}`;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    window.onload = () => {
+        initNA();
+        if(Notification.permission !== "denied") Notification.requestPermission();
+    };
+</script>
+
+</body>
+  </html>
